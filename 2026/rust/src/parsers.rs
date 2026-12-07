@@ -2,19 +2,22 @@
 use std::str::FromStr;
 
 use nom::{
+    AsChar, IResult, Parser,
+    branch::alt,
     bytes::complete::tag,
     character::complete::{digit1, one_of, space0},
     combinator::{map_res, opt, recognize},
     error::ParseError,
     multi::{many1, separated_list1},
     sequence::{delimited, pair},
-    AsChar, IResult, Parser,
 };
 
 pub fn int<T: FromStr>(input: &str) -> IResult<&str, T> {
-    map_res(recognize(pair(opt(tag("-")), digit1)), |s: &str| {
-        s.parse::<T>()
-    }).parse(input)
+    map_res(
+        recognize(pair(opt(alt((tag("+"), tag("-")))), digit1)),
+        |s: &str| s.parse::<T>(),
+    )
+    .parse(input)
 }
 
 pub fn newline(input: &str) -> IResult<&str, ()> {

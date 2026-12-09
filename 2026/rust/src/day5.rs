@@ -152,6 +152,9 @@ fn part2(buttons: &[Button]) -> u32 {
 pub fn day5(input: String, ctx: &mut AOContext) {
     let buttons = parse(&input);
     ctx.parsing_done();
-    ctx.submit_part1(part1(&buttons));
-    ctx.submit_part2(part2(&buttons));
+    let p1 = part1(&buttons);
+    ctx.part1_done();
+    let p2 = part2(&buttons);
+    ctx.part2_done();
+    ctx.display_results(p1, p2);
 }

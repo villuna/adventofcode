@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use ahash::AHashMap as HashMap;
+use ahash::AHashSet as HashSet;
 
 use aoc::{AOContext, parsers::int};
 use ndarray::{Array1, Array2};
@@ -113,9 +114,11 @@ fn solve_everything<'i>(rules: &[(&'i str, Rule<'i>)]) -> HashMap<&'i str, Coord
 
 pub fn day7(input: String, ctx: &mut AOContext) {
     let rules = parse(&input);
+    ctx.parsing_done();
 
     let solved = solve_everything(&rules);
-    ctx.submit_both(
+    ctx.both_done();
+    ctx.display_results(
         format!("{:?}", solved["SHOVEL"]),
         format!("{:?}", solved["X"]),
     );

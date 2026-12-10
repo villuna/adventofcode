@@ -11,3 +11,5 @@ ndarray = "0.17.2"
 ndarray-linalg = { version = "0.18.1", features = ["openblas-system"] }
 nom = "8.0.0"
 paste = "1.0.15"
+priority-queue = "2.7.0"
+rayon = "1.12.0"

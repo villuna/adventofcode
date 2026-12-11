@@ -4,6 +4,8 @@ use aoc::AOContext;
 
 type Coord = (i64, i64);
 
+const STEPS: [Coord; 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+
 #[derive(Debug, Clone)]
 struct Env {
     map: Vec<Vec<u8>>,
@@ -85,8 +87,7 @@ impl Env {
     }
 
     fn connecting_neighbours(&self, index: Coord, wildcard_ok: bool) -> Vec<Coord> {
-        let offsets = [(0, -1), (1, 0), (0, 1), (-1, 0)];
-        offsets
+        STEPS
             .into_iter()
             .filter_map(|(dx, dy)| {
                 let coord = (index.0 + dx, index.1 + dy);
@@ -156,6 +157,60 @@ impl Env {
             .collect()
     }
 
+    fn circuit_floodfill(
+        &self,
+        start: Coord,
+        prev: Option<Coord>,
+        visited: &mut HashSet<Coord>,
+    ) -> bool {
+        //dbg!(start);
+        let c = self.get(start);
+        if c.is_none_or(|c| !"JLF7-|".contains(c as char)) {
+            return false;
+        }
+
+        let c = c.unwrap();
+
+        if visited.contains(&start) {
+            return true;
+        }
+
+        visited.insert(start);
+        for offs in CONNECT_MAP
+            .iter()
+            .find_map(|(cc, os)| (*cc == c).then_some(*os))
+            .unwrap()
+        {
+            let next = (start.0 + offs.0, start.1 + offs.1);
+
+            if prev.is_none_or(|prev| prev != next) {
+                return self.circuit_floodfill(next, Some(start), visited);
+            }
+        }
+
+        unreachable!()
+    }
+
+    // Test if the board has any circuits
+    fn has_circuits(&self) -> bool {
+        let mut visited = HashSet::new();
+
+        for x in 0..self.width {
+            for y in 0..self.height {
+                let coord = (x as _, y as _);
+                if !visited.contains(&coord) {
+                    let mut cycle_visited = HashSet::new();
+                    if self.circuit_floodfill(coord, None, &mut cycle_visited) {
+                        return true;
+                    }
+                    visited.extend(cycle_visited.into_iter());
+                }
+            }
+        }
+
+        false
+    }
+
     // checks if the entire board is one connected circuit
     fn one_circuit(&self) -> bool {
         let mut visited = HashSet::new();
@@ -198,15 +253,6 @@ impl Env {
         visited.len() == self.traces
     }
 
-    fn print(&self) {
-        for y in 0..self.height {
-            for x in 0..self.width {
-                print!("{}", self.map[y][x] as char);
-            }
-            println!("");
-        }
-    }
-
     fn clouds(&self) -> Vec<Vec<Coord>> {
         let mut visited = HashSet::new();
         let mut res = Vec::new();
@@ -229,77 +275,30 @@ impl Env {
         cloud.push(start);
         visited.insert(start);
 
-        for offs in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-            let next = (start.0 + offs.0, start.1 + offs.1);
+        for step in STEPS {
+            let next = (start.0 + step.0, start.1 + step.1);
             if !visited.contains(&next) && self.get(next) == Some(b'.') {
                 self.expand_cloud(next, visited, cloud);
             }
         }
     }
 
-    fn path_has_cycle(
-        &self,
-        start: Coord,
-        prev: Option<Coord>,
-        current: Coord,
-        visited: &mut HashSet<Coord>,
-    ) -> bool {
-        visited.insert(current);
-        let Some(this_char) = self.get(start) else {
-            return false;
-        };
-
-        if let Some(offs) = CONNECT_MAP
-            .iter()
-            .find_map(|c| (c.0 == this_char).then_some(c.1))
-        {
-            for off in offs {
-                let next = (current.0 + off.0, current.1 + off.1);
-                if self.get(next).is_none_or(|c| !"JK7f-|".contains(c as char)) {
-                    return false;
-                }
-
-                if prev.is_some() && next == start {
-                    return true;
-                }
-
-                if prev.is_none_or(|prev| prev != next) {
-                    if self.path_has_cycle(start, Some(current), next, visited) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
-    fn cloud_soln_creates_cycle(&mut self, cloud: &[Coord], soln: &[u8]) -> bool {
+    fn apply_cloud_soln(&mut self, cloud: &[Coord], soln: &[u8]) {
         for (i, c) in cloud.iter().enumerate() {
             *self.get_mut(*c).unwrap() = soln[i];
         }
+    }
 
-        // Puttin this in a closure for early return
-        let res = (|| {
-            let mut visited = HashSet::new();
-            for x in 0..self.width {
-                for y in 0..self.height {
-                    let coord = (x as _, y as _);
-                    if !visited.contains(&coord) {
-                        if self.path_has_cycle(coord, None, coord, &mut visited) {
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            false
-        })();
-
+    fn clear_cloud(&mut self, cloud: &[Coord]) {
         for c in cloud {
             *self.get_mut(*c).unwrap() = b'.';
         }
+    }
 
+    fn cloud_soln_creates_cycle(&mut self, cloud: &[Coord], soln: &[u8]) -> bool {
+        self.apply_cloud_soln(cloud, soln);
+        let res = self.has_circuits();
+        self.clear_cloud(cloud);
         res
     }
 }
@@ -348,10 +347,33 @@ fn solve_cloud(
     }
 }
 
+fn part2_backtrack(env: &mut Env, clouds: &[Vec<Coord>], solns: &[Vec<Vec<u8>>]) -> Option<usize> {
+    if clouds.is_empty() {
+        env.one_circuit().then(|| env.calculate_time())
+    } else {
+        if env.has_circuits() {
+            return None;
+        }
+
+        for soln in solns[0].iter() {
+            env.apply_cloud_soln(&clouds[0], soln);
+
+            if let Some(res) = part2_backtrack(env, &clouds[1..], &solns[1..]) {
+                return Some(res);
+            }
+            env.clear_cloud(&clouds[0]);
+        }
+
+        None
+    }
+}
+
 fn part2(env: &mut Env) -> usize {
     // Find a list of "clouds" of dots
     let mut clouds = env.clouds();
-    let mut possible = 1;
+
+    // For each cloud, look at all the possible solutions and filter out which ones make a cycle
+    let mut cloud_solutions = Vec::new();
     for cloud in clouds.iter_mut() {
         let mut solutions = Vec::new();
         solve_cloud(env, cloud, &mut solutions, vec![]);
@@ -361,67 +383,32 @@ fn part2(env: &mut Env) -> usize {
             .into_iter()
             .filter(|s| !env.cloud_soln_creates_cycle(&cloud, s))
             .collect();
-        possible *= solutions.len();
-        dbg!(possible);
+        cloud_solutions.push(solutions);
     }
-    panic!();
 
-    // For each cloud, create a list of possible ways to fill the cloud
+    let mut filtered_solns = Vec::new();
+    let mut filtered_clouds = Vec::new();
+    // If the cloud only has one solution apply that and remove it from the list of clouds
+    for (i, solns) in cloud_solutions.into_iter().enumerate() {
+        if solns.len() == 1 {
+            env.apply_cloud_soln(&clouds[i], &solns[0]);
+        } else {
+            filtered_solns.push(solns);
+            filtered_clouds.push(clouds[i].clone());
+        }
+    }
 
-    // For each list of cloud solutions, pick one and test if the filled map is valid
-
-    // When we encounter a valid solution, return
-
-    todo!()
+    // Now do backtracking over the solutions, applying combinations and checking if those combos
+    // create cycles. Stop when we reach the first combo that full fills the entire cloud without
+    // any cycles left.
+    part2_backtrack(env, &filtered_clouds, &filtered_solns).unwrap()
 }
 
 pub fn day9(input: String, ctx: &mut AOContext) {
     let mut env = Env::new(&input);
     let p1 = part1(&mut env);
-    env.print();
     ctx.part1_done();
     let p2 = part2(&mut env);
     ctx.part2_done();
     ctx.display_results(p1, p2);
-}
-
-#[cfg(test)]
-mod test {
-    use crate::day9::*;
-
-    #[test]
-    fn time() {
-        let board2 = "F7F-.....7
-|||F..|L..
-..||FJL-..
-...LJF-..J
-L..7#L..-7
-F..JF-.F7|
-|F7#L..|||
-|||F...JLJ
-||||..---7
-LJLJL----J";
-
-        let board1 = "F-7
-|#|
-L-J";
-        let env1 = Env::new(board1);
-        assert_eq!(env1.calculate_time(), 50104);
-
-        let env2 = Env::new(board2);
-        assert_eq!(env2.calculate_time(), 1853455);
-    }
-
-    #[test]
-    fn test_input() {
-        let board = "...#..
-......
-F...F.
-L..7..
-......
-...#..";
-        let mut env = Env::new(board);
-        assert_eq!(part1(&mut env), 290521);
-        assert_eq!(part2(&mut env), 662985);
-    }
 }

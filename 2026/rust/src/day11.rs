@@ -1,3 +1,5 @@
+use std::cmp::{max, min};
+
 use aoc::{AOContext, parsers::int};
 use nom::{
     IResult, Parser, branch::alt, bytes::complete::tag, character::streaming::one_of,
@@ -66,14 +68,17 @@ fn part1(rules: &[Rule], start: i64) -> i64 {
     acc
 }
 
+// return a new range with a bound applied (either greater than or less than the lim, according to the `greater` flag.
+// returns None if the resulting range is empty
 fn cull(range: (i64, i64), lim: i64, greater: bool) -> Option<(i64, i64)> {
     if greater {
-        (range.0 <= lim).then_some((range.0, std::cmp::min(range.1, lim)))
+        (range.0 <= lim).then_some((range.0, min(range.1, lim)))
     } else {
-        (range.1 >= lim).then_some((std::cmp::max(range.0, lim), range.1))
+        (range.1 >= lim).then_some((max(range.0, lim), range.1))
     }
 }
 
+// apply an (unconditional) operation to a range, returning a transformed range
 fn apply_op(op: Operation, (a, b): (i64, i64)) -> (i64, i64) {
     if op.add {
         (a - op.other, b - op.other)
@@ -83,12 +88,13 @@ fn apply_op(op: Operation, (a, b): (i64, i64)) -> (i64, i64) {
 }
 
 fn part2(rules: &[Rule]) -> usize {
-    let mut ranges = Vec::new();
-    let mut new = Vec::new();
+    let mut ranges = Vec::with_capacity(150000);
+    let mut new = Vec::with_capacity(150000);
     ranges.push((2026, 2026));
 
     for rule in rules.iter().rev() {
         new.clear();
+        // unapply the operation to all the ranges and store their results in `new`
         for &(a, b) in &ranges {
             let transformed = apply_op(rule.op, (a, b));
             match rule.cond {
@@ -100,6 +106,7 @@ fn part2(rules: &[Rule]) -> usize {
             }
         }
 
+        // join all adjacent ranges and store results in `ranges`
         new.sort();
         ranges.clear();
         let mut current = new[0];

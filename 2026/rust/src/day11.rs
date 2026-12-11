@@ -74,66 +74,44 @@ fn cull(range: (i64, i64), lim: i64, greater: bool) -> Option<(i64, i64)> {
     }
 }
 
-fn isolate_ranges(mut ranges: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
-    // good old lexicographic sort works
-    ranges.sort();
-
-    let mut res = vec![];
-    let mut current = ranges[0];
-
-    for &range in ranges[1..].into_iter() {
-        if range.0 > current.1 + 1 {
-            res.push(current);
-            current = range;
-        } else {
-            current.1 = range.1;
-        }
+fn apply_op(op: Operation, (a, b): (i64, i64)) -> (i64, i64) {
+    if op.add {
+        (a - op.other, b - op.other)
+    } else {
+        (op.other - b, op.other - a)
     }
-
-    res.push(current);
-
-    res
 }
 
 fn part2(rules: &[Rule]) -> usize {
     let mut ranges = Vec::new();
+    let mut new = Vec::new();
     ranges.push((2026, 2026));
 
     for rule in rules.iter().rev() {
-        ranges = ranges
-            .into_iter()
-            .flat_map(|(a, b)| match rule.cond {
-                None => {
-                    if rule.op.add {
-                        vec![(a - rule.op.other, b - rule.op.other)]
-                    } else {
-                        vec![(rule.op.other - b, rule.op.other - a)]
-                    }
-                }
+        new.clear();
+        for &(a, b) in &ranges {
+            let transformed = apply_op(rule.op, (a, b));
+            match rule.cond {
+                None => new.push(transformed),
                 Some(Conditional { greater, other }) => {
-                    let mut res = vec![];
-
-                    res.extend(cull((a, b), other, greater));
-
-                    if rule.op.add {
-                        res.extend(cull(
-                            (a - rule.op.other, b - rule.op.other),
-                            other + 1,
-                            !greater,
-                        ));
-                    } else {
-                        res.extend(cull(
-                            (rule.op.other - b, rule.op.other - a),
-                            other + 1,
-                            !greater,
-                        ));
-                    }
-                    res
+                    new.extend(cull((a, b), other, greater));
+                    new.extend(cull(transformed, other + 1, !greater));
                 }
-            })
-            .collect();
+            }
+        }
 
-        ranges = isolate_ranges(ranges);
+        new.sort();
+        ranges.clear();
+        let mut current = new[0];
+        for range in new[1..].into_iter() {
+            if range.0 <= current.1 + 1 {
+                current.1 = range.1;
+            } else {
+                ranges.push(current);
+                current = *range;
+            }
+        }
+        ranges.push(current);
     }
 
     ranges.iter().map(|(a, b)| (b - a + 1) as usize).sum()

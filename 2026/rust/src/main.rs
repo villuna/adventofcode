@@ -1,7 +1,7 @@
 use aoc::{AOContext, Args, days_decl};
 use clap::Parser;
 
-days_decl!(DAYS: 5, 7, 8, 9, 10, 11);
+days_decl!(DAYS: 5, 7, 8, 9, 10, 11, 12);
 
 fn main() {
     let args = Args::parse();
